@@ -69,7 +69,6 @@ camera zoom, and what the camera is following.
 | File | Purpose |
 |---|---|
 | `solar_system.html` | The simulation — everything (HTML/CSS/JS) in one file |
-| `solar_system_v1_backup.html` | Original pre-feature version, kept for reference |
 
 ## Technical notes
 

@@ -160,7 +160,8 @@ const DAYS_PER_SEC = 36.525;                      // 1x speed = 1 Earth year per
 
 const camera = { x: 0, y: 0, zoom: 1 };
 const mouse = { x: 0, y: 0, down: false, dragging: false, sx: 0, sy: 0 };
-const touch = { sx: 0, sy: 0, lx: 0, ly: 0, d0: 1, z0: 1, cx: 0, cy: 0, moved: false, pinching: false };
+const touch = { sx: 0, sy: 0, lx: 0, ly: 0, d0: 1, z0: 1, ax: 0, ay: 0, moved: false, pinching: false, idA: -1, idB: -1 };
+let lastTouchTs = -1e9;                           // last touch activity (guards synthesized wheel)
 
 let simDays = 0;                                  // days since J2000
 let rate = 2629800;                               // seconds of sim time per second of real time
@@ -417,24 +418,53 @@ addEventListener('mouseup', e => {
 // ---- Touch: one-finger drag = pan, pinch = zoom, tap = select ----------------
 canvas.addEventListener('touchstart', e => {
   e.preventDefault();
-  if (e.touches.length === 1) {
-    const t = e.touches[0];
-    touch.sx = t.clientX; touch.sy = t.clientY; touch.lx = t.clientX; touch.ly = t.clientY;
-    touch.moved = false; touch.pinching = false;
-    if (follow) follow = null;                       // manual control breaks the lock
-  } else if (e.touches.length === 2) {
-    const [a, b] = e.touches;
+  lastTouchTs = performance.now();
+  if (e.touches.length >= 2 && !touch.pinching) {
+    // Begin a pinch with the first two fingers, tracked BY IDENTIFIER so the
+    // gesture survives reordering, extra fingers, and transient touch reports.
+    const a = e.touches[0], b = e.touches[1];
+    touch.idA = a.identifier; touch.idB = b.identifier;
     touch.d0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
     touch.z0 = camera.zoom;
-    touch.cx = (a.clientX + b.clientX) / 2; touch.cy = (a.clientY + b.clientY) / 2;
+    // Capture the world point under the finger midpoint ONCE and reuse it.
+    const cx = (a.clientX + b.clientX) / 2, cy = (a.clientY + b.clientY) / 2;
+    touch.ax = (cx - W / 2 - camera.x) / camera.zoom;
+    touch.ay = (cy - H / 2 - camera.y) / camera.zoom;
     touch.pinching = true; touch.moved = true;
     zoomTarget = null;
+    if (follow) follow = null;
+  } else if (e.touches.length === 1 && !touch.pinching) {
+    const t = e.touches[0];
+    touch.sx = touch.lx = t.clientX; touch.sy = touch.ly = t.clientY;
+    touch.moved = false; touch.idA = -1; touch.idB = -1;
+    if (follow) follow = null;                       // manual control breaks the lock
   }
 }, { passive: false });
 
 canvas.addEventListener('touchmove', e => {
   e.preventDefault();
-  if (e.touches.length === 1 && !touch.pinching) {
+  lastTouchTs = performance.now();
+  if (touch.pinching) {
+    // The pinch is "sticky": it ends ONLY in touchend (the authoritative finger-lift
+    // signal). A transient 1-finger report must NOT drop us into pan mode — that was
+    // the drift/jump. Look both fingers up by identifier; if one is momentarily
+    // unreported, skip this frame instead of re-baselining.
+    let a = null, b = null;
+    for (const t of e.touches) {
+      if (t.identifier === touch.idA) a = t;
+      else if (t.identifier === touch.idB) b = t;
+    }
+    if (a && b) {
+      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      const cx = (a.clientX + b.clientX) / 2, cy = (a.clientY + b.clientY) / 2;
+      // Keep the SAME world anchor pinned under the (moving) midpoint:
+      // zoom changes scale around it, pan tracks it — smooth and drift-free.
+      camera.zoom = Math.min(6, Math.max(0.2, touch.z0 * d / touch.d0));
+      camera.x = cx - W / 2 - touch.ax * camera.zoom;
+      camera.y = cy - H / 2 - touch.ay * camera.zoom;
+      touch.moved = true;
+    }
+  } else if (e.touches.length === 1) {
     const t = e.touches[0];
     if (Math.hypot(t.clientX - touch.sx, t.clientY - touch.sy) > 8) touch.moved = true;
     if (touch.moved) {
@@ -442,33 +472,48 @@ canvas.addEventListener('touchmove', e => {
       camera.y += t.clientY - touch.ly;
     }
     touch.lx = t.clientX; touch.ly = t.clientY;
-  } else if (e.touches.length === 2 && touch.pinching) {
-    const [a, b] = e.touches;
-    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    const cx = (a.clientX + b.clientX) / 2, cy = (a.clientY + b.clientY) / 2;
-    // pinch-zoom toward the midpoint of the two fingers
-    const wx = (touch.cx - W / 2 - camera.x) / camera.zoom;
-    const wy = (touch.cy - H / 2 - camera.y) / camera.zoom;
-    camera.zoom = Math.min(6, Math.max(0.2, touch.z0 * d / touch.d0));
-    camera.x = cx - W / 2 - wx * camera.zoom;
-    camera.y = cy - H / 2 - wy * camera.zoom;
-    touch.moved = true;
   }
 }, { passive: false });
 
-canvas.addEventListener('touchend', e => {
+function endTouch(e, cancelled) {
   e.preventDefault();
-  if (!touch.pinching && !touch.moved && e.changedTouches.length) {
+  lastTouchTs = performance.now();
+  if (cancelled) { touch.pinching = false; touch.moved = false; touch.idA = -1; touch.idB = -1; return; }
+  if (touch.pinching) {
+    if (e.touches.length === 1) {
+      // One finger lifted mid-pinch: hand off to pan WITHOUT jumping.
+      touch.pinching = false; touch.idA = -1; touch.idB = -1;
+      const t = e.touches[0];
+      touch.sx = touch.lx = t.clientX; touch.sy = touch.ly = t.clientY;
+      touch.moved = true;                       // the final release must not count as a tap
+    } else if (e.touches.length === 0) {
+      touch.pinching = false; touch.moved = false; touch.idA = -1; touch.idB = -1;
+    }
+    // 2+ fingers still down (a third joined): keep pinching with the tracked pair
+    return;
+  }
+  if (!touch.moved && e.touches.length === 0 && e.changedTouches && e.changedTouches.length) {
     const t = e.changedTouches[0];
     const hit = pickBody(t.clientX, t.clientY);     // tap = click
     if (hit) { selected = hit; follow = hit; showInfo(hit); }
     else { selected = null; follow = null; infoEl.style.display = 'none'; }
   }
-  if (e.touches.length === 0) touch.pinching = false;
-}, { passive: false });
+  if (e.touches.length === 0) touch.moved = false;
+}
+canvas.addEventListener('touchend', e => endTouch(e, false), { passive: false });
+canvas.addEventListener('touchcancel', e => endTouch(e, true), { passive: false });   // OS stole the gesture: reset cleanly
+
+// iOS Safari fires its own pinch gestures and can zoom the PAGE under your fingers
+// (user-scalable=no is not always respected). Block them so pinch stays in the sim.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+}
 
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
+  // Some environments synthesize wheel events from a pinch; ignore any wheel that
+  // arrives right after touch activity so it can't fight the pinch.
+  if (performance.now() - lastTouchTs < 400) return;
   const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
   const nz = Math.min(6, Math.max(0.2, camera.zoom * f));
   // zoom toward the cursor

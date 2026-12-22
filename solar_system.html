@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solar System Simulation</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; }
+  canvas { display: block; }
+
+  #hud {
+    position: fixed; top: 15px; left: 15px; z-index: 10;
+    background: rgba(10, 15, 35, 0.75); border: 1px solid rgba(120, 160, 255, 0.35);
+    border-radius: 12px; padding: 14px 18px; color: #cfe0ff; backdrop-filter: blur(6px);
+    user-select: none; min-width: 250px;
+  }
+  #hud h1 { font-size: 16px; margin-bottom: 8px; color: #fff; letter-spacing: 1px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+  .row label { flex: 1; }
+  input[type=range] { width: 110px; accent-color: #6ea8ff; }
+  button {
+    background: rgba(110, 168, 255, 0.15); color: #cfe0ff; border: 1px solid rgba(120,160,255,.4);
+    border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+  }
+  button:hover { background: rgba(110, 168, 255, 0.35); }
+  #rateLbl { font-family: Consolas, monospace; font-size: 11px; color: #9fe8b0; min-width: 104px; text-align: right; white-space: nowrap; }
+  #speedPresets { flex-wrap: wrap; gap: 4px; }
+  .pre { padding: 2px 6px; font-size: 10px; font-family: Consolas, monospace; }
+  .pre.on { background: rgba(120, 255, 160, 0.28); border-color: rgba(120, 255, 160, 0.7); color: #eafff2; }
+  input[type=checkbox] { accent-color: #6ea8ff; }
+  #simDate { font-size: 11px; color: rgba(200,215,255,.6); margin-top: 4px; font-family: Consolas, monospace; }
+
+  #info {
+    position: fixed; bottom: 15px; left: 15px; z-index: 10;
+    background: rgba(10, 15, 35, 0.75); border: 1px solid rgba(120, 160, 255, 0.35);
+    border-radius: 12px; padding: 12px 16px; color: #cfe0ff; backdrop-filter: blur(6px);
+    font-size: 12px; max-width: 330px; display: none;
+  }
+  #info h2 { font-size: 15px; color: #fff; margin-bottom: 4px; }
+  #info .stat { margin: 2px 0; opacity: .85; }
+  #info .followLine { margin-top: 6px; color: #9fe8b0; font-size: 11px; }
+
+  #hint { position: fixed; bottom: 12px; right: 15px; color: rgba(200,215,255,.45); font-size: 11px; z-index: 10; text-align: right; }
+
+  #tooltip {
+    position: fixed; z-index: 20; display: none; pointer-events: none;
+    background: rgba(8, 12, 28, 0.92); border: 1px solid rgba(140, 180, 255, 0.5);
+    border-radius: 6px; padding: 4px 9px; color: #eaf2ff; font-size: 11px;
+    font-family: 'Segoe UI', Arial, sans-serif; white-space: nowrap;
+  }
+  #tooltip .ttType { color: rgba(180,200,255,.6); font-size: 10px; }
+
+  /* --- Stats for nerds --- */
+  #statsBtn {
+    position: fixed; top: 15px; right: 15px; z-index: 11;
+    background: rgba(10, 15, 35, 0.75); color: #9fe8b0; border: 1px solid rgba(120, 255, 160, 0.4);
+    border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-family: Consolas, monospace;
+  }
+  #statsBtn:hover { background: rgba(110, 255, 160, 0.15); }
+  #statsPanel {
+    position: fixed; top: 52px; right: 15px; z-index: 11;
+    background: rgba(5, 10, 20, 0.88); border: 1px solid rgba(120, 255, 160, 0.35);
+    border-radius: 10px; padding: 10px 12px; color: #b8ffcc;
+    font-family: Consolas, 'Courier New', monospace; font-size: 11px; min-width: 250px;
+    backdrop-filter: blur(6px); user-select: none;
+  }
+  #statsTitle { color: #7dffa0; font-weight: bold; letter-spacing: 1px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  #statsClose { cursor: pointer; opacity: .6; }
+  #statsClose:hover { opacity: 1; }
+  #statsGraph { display: block; width: 100%; border-radius: 4px; margin-bottom: 8px; }
+  .st { display: flex; justify-content: space-between; gap: 14px; margin: 2px 0; }
+  .st span:last-child { color: #e8fff0; text-align: right; }
+  .st.big span { font-size: 16px; color: #7dffa0; font-weight: bold; }
+</style>
+</head>
+<body>
+<canvas id="space"></canvas>
+
+<div id="hud">
+  <h1>&#9728; SOLAR SYSTEM</h1>
+  <div class="row">
+    <label>Speed <input type="range" id="speed" min="0" max="9.5" step="0.005" value="6.42"></label>
+    <span id="rateLbl">1 month / sec</span>
+  </div>
+  <div class="row" id="speedPresets">
+    <button class="pre" data-rate="1" title="1 second of sim time per second of real time">Real</button>
+    <button class="pre" data-rate="60">1m/s</button>
+    <button class="pre" data-rate="3600">1h/s</button>
+    <button class="pre" data-rate="86400">1d/s</button>
+    <button class="pre" data-rate="604800">1w/s</button>
+    <button class="pre" data-rate="2629800">1mo/s</button>
+    <button class="pre" data-rate="31557600">1y/s</button>
+  </div>
+  <div class="row">
+    <label for="toggleOrbits">Orbits</label><input type="checkbox" id="toggleOrbits" checked>
+    <label for="toggleLabels">Labels</label><input type="checkbox" id="toggleLabels" checked>
+  </div>
+  <div class="row">
+    <label for="toggleWide">&#128301; Wide view (Kuiper belt)</label><input type="checkbox" id="toggleWide">
+  </div>
+  <div class="row">
+    <label for="toggleReal">&#128197; Real positions (today)</label><input type="checkbox" id="toggleReal">
+  </div>
+  <div class="row">
+    <button id="pauseBtn">&#9208; Pause</button>
+    <button id="resetBtn">&#8634; Reset view</button>
+  </div>
+  <div id="simDate"></div>
+</div>
+
+<div id="info"></div>
+<div id="hint">Scroll to zoom &bull; Drag to pan &bull; Click a body to follow it<br>&larr;/&rarr; adjust speed &bull; Esc releases the camera</div>
+<div id="tooltip"></div>
+
+<button id="statsBtn">&#128202; Stats for nerds</button>
+<div id="statsPanel" style="display:none">
+  <div id="statsTitle">STATS FOR NERDS <span id="statsClose">&#10005;</span></div>
+  <canvas id="statsGraph" width="226" height="46"></canvas>
+  <div id="statsBody"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('space');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0;
+function resize() { W = canvas.width = innerWidth; H = canvas.height = innerHeight; }
+addEventListener('resize', resize); resize();
+
+const TAU = Math.PI * 2;
+const J2000 = Date.UTC(2000, 0, 1, 12);          // epoch ms
+const DAYS_PER_SEC = 36.525;                      // 1x speed = 1 Earth year per 10 s
+
+const camera = { x: 0, y: 0, zoom: 1 };
+const mouse = { x: 0, y: 0, down: false, dragging: false, sx: 0, sy: 0 };
+
+let simDays = 0;                                  // days since J2000
+let rate = 2629800;                               // seconds of sim time per second of real time
+let speedMul = rate / 3155760;                    // derived multiplier (36.525 days/s == 1)
+let paused = false;
+let selected = null;                              // body whose info card shows
+let follow = null;                                // body the camera tracks
+let zoomTarget = null;
+let scaleMix = 0;                                 // 0 = pretty, 1 = wide (Kuiper) scale
+let showLabels = true, showOrbits = true;
+
+// ---- Starfield -------------------------------------------------------------
+const stars = [];
+for (let i = 0; i < 700; i++) {
+  stars.push({
+    x: Math.random(), y: Math.random(),
+    r: Math.random() * 1.4 + 0.3,
+    p: Math.random() * TAU,
+    s: 0.5 + Math.random() * 2
+  });
+}
+
+// ---- Body data -------------------------------------------------------------
+const SUN = {
+  name: 'Sun', type: 'G-type main-sequence star', r: 26, au: 0, wx: 0, wy: 0,
+  info: 'Contains 99.86% of the mass of the Solar System. Core fusion converts 600 million tons of hydrogen per second.',
+  period: '—', dist: '0 AU'
+};
+
+// L0 = mean longitude at J2000 (deg), Tdays = orbital period in days
+const PLANETS = [
+  { name: 'Mercury', color: '#b5a99a', r: 3.2, au: 0.39, L0: 252.25, Tdays: 87.97,
+    info: 'Smallest planet, extreme temperature swings (430\u00B0C day / -180\u00B0C night).', period: '88 days', dist: '0.39 AU', moons: [] },
+  { name: 'Venus', color: '#e6c98a', r: 5.5, au: 0.72, L0: 181.98, Tdays: 224.70,
+    info: 'Hottest planet (465\u00B0C) due to a runaway CO\u2082 greenhouse. Spins backwards.', period: '225 days', dist: '0.72 AU', moons: [] },
+  { name: 'Earth', color: '#5f8fef', r: 5.8, au: 1.00, L0: 100.46, Tdays: 365.26,
+    info: 'The only known world with life. 71% of its surface is ocean.', period: '365.25 days', dist: '1 AU',
+    moons: [{ name: 'Moon', color: '#c8c8c8', r: 1.8, T: 27.32, ph0: 1.2, info: 'Earth\u2019s only natural moon; drifts 3.8 cm farther each year.', period: '27.3 days', dist: '384,400 km from Earth' }] },
+  { name: 'Mars', color: '#d16a4a', r: 4.2, au: 1.52, L0: 355.43, Tdays: 686.98,
+    info: 'Home to Olympus Mons, the tallest volcano in the Solar System (22 km).', period: '687 days', dist: '1.52 AU', moons: [] },
+  { name: 'Jupiter', color: '#d9a066', r: 14, au: 5.20, L0: 34.35, Tdays: 4332.59,
+    info: 'More massive than all other planets combined. Its Great Red Spot is a storm wider than Earth.', period: '11.9 years', dist: '5.2 AU',
+    moons: [
+      { name: 'Io', color: '#e8d27a', r: 2.0, T: 1.77, ph0: 0.4, info: 'The most volcanically active body known \u2014 over 400 active volcanoes.', period: '1.77 days', dist: '421,700 km from Jupiter' },
+      { name: 'Europa', color: '#cbb79a', r: 1.8, T: 3.55, ph0: 2.1, info: 'Beneath its ice shell lies a global ocean with twice as much water as Earth\u2019s.', period: '3.55 days', dist: '671,000 km from Jupiter' },
+      { name: 'Ganymede', color: '#a89279', r: 2.6, T: 7.15, ph0: 4.0, info: 'Largest moon in the Solar System \u2014 bigger than Mercury, with its own magnetic field.', period: '7.15 days', dist: '1,070,000 km from Jupiter' },
+      { name: 'Callisto', color: '#8a7a6a', r: 2.4, T: 16.69, ph0: 5.3, info: 'One of the most heavily cratered objects known; possible subsurface ocean.', period: '16.7 days', dist: '1,883,000 km from Jupiter' }
+    ] },
+  { name: 'Saturn', color: '#e8d49b', r: 12, au: 9.58, L0: 50.08, Tdays: 10759.22,
+    info: 'Its rings are mostly water ice, spanning 280,000 km but only ~10 m thick. Density is low enough to float in water.', period: '29.5 years', dist: '9.6 AU', rings: true,
+    moons: [
+      { name: 'Titan', color: '#e0b96a', r: 2.4, T: 15.95, ph0: 3.0, info: 'The only moon with a dense atmosphere; rivers of liquid methane carve its surface.', period: '15.9 days', dist: '1,222,000 km from Saturn' }
+    ] },
+  { name: 'Uranus', color: '#9fd8e0', r: 8, au: 19.2, L0: 314.06, Tdays: 30688.5,
+    info: 'Rotates on its side (98\u00B0 tilt), likely after an ancient giant impact. Coldest planetary atmosphere: -224\u00B0C.', period: '84 years', dist: '19.2 AU', moons: [] },
+  { name: 'Neptune', color: '#4a6fe0', r: 7.8, au: 30.05, L0: 304.35, Tdays: 60182,
+    info: 'Fastest winds in the Solar System: up to 2,100 km/h. Found by mathematics before it was ever seen.', period: '165 years', dist: '30 AU', moons: [] }
+];
+for (const p of PLANETS) {
+  p.type = 'Planet';
+  p.L0r = p.L0 * Math.PI / 180;
+  p.wx = 0; p.wy = 0;
+  p.moons.forEach(m => { m.type = 'Moon'; m.parent = p; m.wx = 0; m.wy = 0; });
+}
+
+// Pluto: real eccentric orbit (Kepler), shown mainly in wide view
+const PLUTO = { name: 'Pluto', type: 'Dwarf planet', color: '#cbb8a0', r: 1.7,
+  a: 39.48, e: 0.2488, w: 224.07 * Math.PI / 180, L0: 238.92 * Math.PI / 180, Tdays: 90560,
+  info: 'Dwarf planet with a heart-shaped nitrogen glacier. Its orbit crosses inside Neptune\u2019s for 20 years.',
+  period: '248 years', dist: '29.7\u201349.3 AU', wx: 0, wy: 0 };
+
+// A comet on a steep elliptical orbit with a sun-pointing tail
+const COMET = { name: 'Comet', type: 'Periodic comet (e = 0.72)',
+  a: 8.2, e: 0.72, w: 42 * Math.PI / 180, M0: 2.1, Tdays: 8575,
+  info: 'A dirty snowball, 3\u201340 km across. Sunlight sublimates its ices, spawning a tail that always points away from the Sun.',
+  period: '23.5 years', dist: '2.3\u201314.1 AU', wx: 0, wy: 0 };
+
+// Voyager 1: linear egress, launched 1977, ~3.5 AU/yr \u2014 a fun easter egg at the edge
+const VOYAGER = { name: 'Voyager 1', type: 'Spacecraft (1977)',
+  ang: -0.62, wx: 0, wy: 0,
+  info: 'Launched Sept 5, 1977. The most distant human-made object, in interstellar space since 2012. Still whispering back.',
+  period: '\u2014', dist: '\u2014' };
+function voyagerAu(d) { return 80 + (d / 365.25) * 3.55; }
+
+// ---- Asteroid belt + Trojans + Kuiper belt ---------------------------------
+const belt = [];
+for (let i = 0; i < 550; i++) {
+  belt.push({ au: 2.15 + Math.random() * 0.95, ang: Math.random() * TAU,
+    T: 1500 + Math.random() * 900, s: 0.6 + Math.random() * 1.1 });
+}
+const trojans = [];
+for (const lead of [60, -60]) {                   // L4/L5 swarms around Jupiter
+  for (let i = 0; i < 35; i++) {
+    trojans.push({ dAng: lead * Math.PI / 180 + (Math.random() - 0.5) * 0.5,
+      auJ: 5.2 + (Math.random() - 0.5) * 0.7, s: 0.5 + Math.random() });
+  }
+}
+const kuiper = [];
+for (let i = 0; i < 420; i++) {
+  kuiper.push({ au: 33 + Math.random() * 16, ang: Math.random() * TAU,
+    T: 60000 + Math.random() * 60000, s: 0.5 + Math.random() * 1.1 });
+}
+
+const flares = [];                                 // sun flare particles
+let flareTimer = 1.5;
+
+// ---- Distance mapping -------------------------------------------------------
+// "pretty" scale: hand-tuned so inner planets stay visible
+const PRETTY = [[0.3, 38], [0.72, 58], [1, 74], [1.52, 95], [5.2, 170], [9.58, 225], [19.2, 290], [30.05, 345], [39.5, 400], [50, 450]];
+function prettyR(au) {
+  if (au <= PRETTY[0][0]) return PRETTY[0][1];
+  for (let i = 1; i < PRETTY.length; i++) {
+    if (au <= PRETTY[i][0]) {
+      const [a0, r0] = PRETTY[i - 1], [a1, r1] = PRETTY[i];
+      return r0 + (r1 - r0) * (au - a0) / (a1 - a0);
+    }
+  }
+  return PRETTY[PRETTY.length - 1][1];
+}
+// "wide" scale: logarithmic so Neptune->Kuiper->Voyager all fit on screen
+function wideR(au) { return 128 * Math.log(1 + Math.pow(au, 0.9)); }
+function dispR(au) { return prettyR(au) * (1 - scaleMix) + wideR(au) * scaleMix; }
+
+// ---- Kepler (for eccentric orbits: comet & Pluto) ---------------------------
+function keplerWorld(body, d) {
+  const M = ((body.M0 !== undefined ? body.M0 : body.L0) + TAU * d / body.Tdays) % TAU;
+  let E = M;
+  for (let i = 0; i < 8; i++) E -= (E - body.e * Math.sin(E) - M) / (1 - body.e * Math.cos(E));
+  const x = body.a * (Math.cos(E) - body.e);
+  const y = body.a * Math.sqrt(1 - body.e * body.e) * Math.sin(E);
+  const cw = Math.cos(body.w), sw = Math.sin(body.w);
+  const rx = x * cw - y * sw, ry = x * sw + y * cw;
+  return { au: Math.hypot(rx, ry), ang: Math.atan2(ry, rx) };
+}
+
+// ---- Positions ---------------------------------------------------------------
+function updatePositions() {
+  for (const p of PLANETS) {
+    const R = dispR(p.au), ang = p.L0r + TAU * simDays / p.Tdays;
+    p.wx = Math.cos(ang) * R; p.wy = Math.sin(ang) * R;
+    for (const m of p.moons) {
+      const orb = p.r * 2.1 + 7 + p.moons.indexOf(m) * 4.5;
+      const ma = m.ph0 + TAU * simDays / m.T;
+      m.wx = p.wx + Math.cos(ma) * orb;
+      m.wy = p.wy + Math.sin(ma) * orb;
+    }
+  }
+  const c = keplerWorld(COMET, simDays), Rc = dispR(c.au);
+  COMET.wx = Math.cos(c.ang) * Rc; COMET.wy = Math.sin(c.ang) * Rc; COMET.curAu = c.au;
+  const pl = keplerWorld(PLUTO, simDays), Rp = dispR(pl.au);
+  PLUTO.wx = Math.cos(pl.ang) * Rp; PLUTO.wy = Math.sin(pl.ang) * Rp;
+  const Rv = dispR(voyagerAu(simDays));
+  VOYAGER.wx = Math.cos(VOYAGER.ang) * Rv; VOYAGER.wy = Math.sin(VOYAGER.ang) * Rv;
+  VOYAGER.dist = voyagerAu(simDays).toFixed(1) + ' AU';
+}
+
+const SELECTABLE = [SUN, ...PLANETS, ...PLANETS.flatMap(p => p.moons), COMET, PLUTO, VOYAGER];
+
+// screen <-> world helpers
+function toScreen(wx, wy) { return { x: W / 2 + camera.x + wx * camera.zoom, y: H / 2 + camera.y + wy * camera.zoom }; }
+function bodyScreen(b) { return toScreen(b.wx, b.wy); }
+
+// ---- UI wiring ----------------------------------------------------------------
+const speedEl = document.getElementById('speed');
+const pauseBtn = document.getElementById('pauseBtn');
+const infoEl = document.getElementById('info');
+const tooltip = document.getElementById('tooltip');
+const simDateEl = document.getElementById('simDate');
+
+// Logarithmic speed control: slider value = log10(seconds of sim per second of real time)
+const SEC_PER_YEAR = 31557600;                   // 365.25 days
+const rateLbl = document.getElementById('rateLbl');
+function fmtRate(r) {
+  if (r > 0.995 && r < 1.005) return 'real time';
+  const units = [[SEC_PER_YEAR, 'year'], [2629800, 'month'], [604800, 'week'],
+                 [86400, 'day'], [3600, 'hour'], [60, 'minute']];
+  for (const [sec, name] of units) {
+    if (r >= sec) {
+      const v = r / sec;
+      const s = v >= 100 ? String(Math.round(v)) : v.toFixed(2).replace(/\.?0+$/, '');
+      return s + ' ' + name + (v >= 1.005 ? 's' : '') + ' / sec';
+    }
+  }
+  return r.toFixed(2).replace(/\.?0+$/, '') + ' sec / sec';
+}
+function setSpeedFromRate(r, fromSlider) {
+  r = Math.min(Math.pow(10, 9.5), Math.max(1, r));   // 1 s/s ... ~100 yr/s
+  rate = r;
+  speedMul = r / (DAYS_PER_SEC * 86400);
+  if (!fromSlider) speedEl.value = Math.log10(r);
+  rateLbl.textContent = fmtRate(r);
+  document.querySelectorAll('#speedPresets .pre').forEach(b => {
+    b.classList.toggle('on', Math.abs(Math.log10(+b.dataset.rate) - Math.log10(r)) < 0.005);
+  });
+}
+speedEl.addEventListener('input', () => setSpeedFromRate(Math.pow(10, parseFloat(speedEl.value)), true));
+document.querySelectorAll('#speedPresets .pre').forEach(b => {
+  b.addEventListener('click', () => setSpeedFromRate(+b.dataset.rate));
+});
+setSpeedFromRate(2629800);                       // default: 1 month / sec
+document.getElementById('toggleOrbits').addEventListener('change', e => showOrbits = e.target.checked);
+document.getElementById('toggleLabels').addEventListener('change', e => showLabels = e.target.checked);
+document.getElementById('toggleWide').addEventListener('change', e => {
+  if (e.target.checked) { zoomTarget = 0.55; } else { zoomTarget = null; }
+});
+document.getElementById('toggleReal').addEventListener('change', e => {
+  if (e.target.checked) simDays = (Date.now() - J2000) / 86400000;
+});
+
+pauseBtn.addEventListener('click', () => {
+  paused = !paused;
+  pauseBtn.innerHTML = paused ? '&#9654; Play' : '&#9208; Pause';
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  camera.x = 0; camera.y = 0; camera.zoom = 1; zoomTarget = null;
+  selected = null; follow = null; infoEl.style.display = 'none';
+});
+
+// ---- Mouse: pan, click-to-follow, hover tooltip -------------------------------
+canvas.addEventListener('mousedown', e => {
+  mouse.down = true; mouse.dragging = false;
+  mouse.sx = e.clientX; mouse.sy = e.clientY;
+  if (follow) follow = null;                       // manual control breaks the lock
+});
+addEventListener('mousemove', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (mouse.down) {
+    const dx = e.clientX - mouse.sx, dy = e.clientY - mouse.sy;
+    if (Math.hypot(dx, dy) > 5) mouse.dragging = true;
+    if (mouse.dragging) { camera.x += e.movementX; camera.y += e.movementY; }
+  } else {
+    const hit = pickBody(e.clientX, e.clientY);
+    canvas.style.cursor = hit ? 'pointer' : 'default';
+    if (hit) {
+      tooltip.style.display = 'block';
+      tooltip.style.left = (e.clientX + 14) + 'px';
+      tooltip.style.top = (e.clientY + 14) + 'px';
+      tooltip.innerHTML = '<b>' + hit.name + '</b><br><span class="ttType">' + hit.type + '</span>';
+    } else tooltip.style.display = 'none';
+  }
+});
+addEventListener('mouseup', e => {
+  if (mouse.down && !mouse.dragging) {
+    const hit = pickBody(e.clientX, e.clientY);
+    if (hit) { selected = hit; follow = hit; showInfo(hit); }
+    else { selected = null; follow = null; infoEl.style.display = 'none'; }
+  }
+  mouse.down = false; mouse.dragging = false;
+});
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const f = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  const nz = Math.min(6, Math.max(0.2, camera.zoom * f));
+  // zoom toward the cursor
+  const wx = (e.clientX - W / 2 - camera.x) / camera.zoom;
+  const wy = (e.clientY - H / 2 - camera.y) / camera.zoom;
+  camera.zoom = nz;
+  camera.x = e.clientX - W / 2 - wx * nz;
+  camera.y = e.clientY - H / 2 - wy * nz;
+  zoomTarget = null;
+}, { passive: false });
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    follow = null; selected = null; infoEl.style.display = 'none';
+  } else if ((e.key === 'ArrowRight' || e.key === '+' || e.key === '=') && e.target !== speedEl) {
+    setSpeedFromRate(rate * 2);
+  } else if ((e.key === 'ArrowLeft' || e.key === '-' || e.key === '_') && e.target !== speedEl) {
+    setSpeedFromRate(rate / 2);
+  }
+});
+
+function pickBody(px, py) {
+  let best = null, bestD = Infinity;
+  for (const b of SELECTABLE) {
+    const s = bodyScreen(b);
+    const d = Math.hypot(s.x - px, s.y - py);
+    const hitR = Math.max(11, (b.r || 2) * camera.zoom + 5);
+    if (d < hitR && d < bestD) { best = b; bestD = d; }
+  }
+  return best;
+}
+
+function showInfo(b) {
+  infoEl.style.display = 'block';
+  infoEl.innerHTML = '<h2>' + b.name + '</h2>' +
+    '<div class="stat">' + b.type + '</div>' +
+    '<div class="stat">' + b.info + '</div>' +
+    '<div class="stat">Orbital period: <b>' + b.period + '</b></div>' +
+    '<div class="stat">Distance: <b>' + b.dist + '</b></div>' +
+    '<div class="followLine">&#127909; Camera locked on \u2014 press Esc or drag to release</div>';
+}
+
+// ---- Drawing ------------------------------------------------------------------
+function drawBackground(now) {
+  const g = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, '#0a0e22'); g.addColorStop(1, '#000004');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const s of stars) {
+    const tw = 0.55 + 0.45 * Math.sin(now * 0.001 * s.s + s.p);
+    ctx.globalAlpha = tw * 0.9;
+    ctx.fillStyle = '#dfe8ff';
+    ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawOrbits() {
+  const c = toScreen(0, 0);
+  ctx.lineWidth = 1;
+  for (const p of PLANETS) {
+    const R = dispR(p.au) * camera.zoom;
+    const hot = (selected === p || follow === p);
+    ctx.strokeStyle = hot ? 'rgba(140,190,255,0.55)' : 'rgba(120,150,220,0.16)';
+    ctx.beginPath(); ctx.arc(c.x, c.y, R, 0, TAU); ctx.stroke();
+  }
+  // comet + pluto elliptical paths (sampled through the Kepler solver)
+  const drawPath = (body, alpha) => {
+    if (alpha <= 0.01) return;
+    ctx.strokeStyle = 'rgba(150,220,255,' + alpha + ')';
+    ctx.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const k = keplerWorld(body, i / 90 * body.Tdays);
+      const R = dispR(k.au) * camera.zoom;
+      const x = c.x + Math.cos(k.ang) * R, y = c.y + Math.sin(k.ang) * R;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.stroke();
+  };
+  drawPath(COMET, 0.14);
+  drawPath(PLUTO, 0.05 + 0.22 * scaleMix);
+}
+
+function drawBelt() {
+  const c = toScreen(0, 0), z = camera.zoom;
+  ctx.fillStyle = 'rgba(190,180,165,0.55)';
+  for (const a of belt) {
+    const ang = a.ang + TAU * simDays / a.T, R = dispR(a.au) * z;
+    ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, a.s, a.s);
+  }
+  const jup = PLANETS[4];
+  const jAng = jup.L0r + TAU * simDays / jup.Tdays;
+  ctx.fillStyle = 'rgba(160,190,255,0.5)';
+  for (const t of trojans) {
+    const ang = jAng + t.dAng, R = dispR(t.auJ) * z;
+    ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, t.s, t.s);
+  }
+}
+
+function drawKuiper() {
+  if (scaleMix <= 0.02) return;
+  const c = toScreen(0, 0), z = camera.zoom;
+  ctx.fillStyle = 'rgba(170,200,235,' + (0.5 * scaleMix) + ')';
+  for (const k of kuiper) {
+    const ang = k.ang + TAU * simDays / k.T, R = dispR(k.au) * z;
+    ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, k.s, k.s);
+  }
+}
+
+function drawSun(now) {
+  const s = toScreen(0, 0);
+  const pulse = 1 + 0.04 * Math.sin(now * 0.002);
+  const R = SUN.r * camera.zoom * pulse;
+  let g = ctx.createRadialGradient(s.x, s.y, R * 0.2, s.x, s.y, R * 4.2);
+  g.addColorStop(0, 'rgba(255,220,120,0.55)');
+  g.addColorStop(0.35, 'rgba(255,160,60,0.18)');
+  g.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.x, s.y, R * 4.2, 0, TAU); ctx.fill();
+  g = ctx.createRadialGradient(s.x - R * 0.25, s.y - R * 0.25, R * 0.1, s.x, s.y, R);
+  g.addColorStop(0, '#fff8d8'); g.addColorStop(0.55, '#ffd257'); g.addColorStop(1, '#ff9430');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, TAU); ctx.fill();
+}
+
+function spawnFlareBurst() {
+  const baseAng = Math.random() * TAU;
+  const n = 22 + Math.floor(Math.random() * 20);
+  for (let i = 0; i < n; i++) {
+    const a = baseAng + (Math.random() - 0.5) * 0.9;
+    const sp = 18 + Math.random() * 55;
+    flares.push({ x: Math.cos(a) * SUN.r * 0.95, y: Math.sin(a) * SUN.r * 0.95,
+      vx: Math.cos(a) * sp - Math.sin(a) * (Math.random() - 0.5) * 22,
+      vy: Math.sin(a) * sp + Math.cos(a) * (Math.random() - 0.5) * 22,
+      life: 0, max: 1.1 + Math.random() * 1.6, sz: 0.8 + Math.random() * 1.6 });
+  }
+}
+function updateFlares(dt) {
+  flareTimer -= dt;
+  if (flareTimer <= 0) { spawnFlareBurst(); flareTimer = 1.4 + Math.random() * 2.8; }
+  for (let i = flares.length - 1; i >= 0; i--) {
+    const f = flares[i];
+    f.life += dt;
+    if (f.life >= f.max) { flares.splice(i, 1); continue; }
+    f.x += f.vx * dt; f.y += f.vy * dt;
+  }
+}
+function drawFlares() {
+  if (!flares.length) return;
+  const c = toScreen(0, 0), z = camera.zoom;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const f of flares) {
+    const t = 1 - f.life / f.max;
+    ctx.globalAlpha = t * 0.85;
+    ctx.fillStyle = t > 0.5 ? '#ffe9a0' : '#ff9c4a';
+    ctx.beginPath(); ctx.arc(c.x + f.x * z, c.y + f.y * z, f.sz * Math.max(0.6, z) * t + 0.4, 0, TAU); ctx.fill();
+  }
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+
+function shadeFill(x, y, r, color) {
+  // light comes from the Sun (screen origin)
+  const dx = x - W / 2 - camera.x, dy = y - H / 2 - camera.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const lx = x - (dx / d) * r * 0.55, ly = y - (dy / d) * r * 0.55;
+  const g = ctx.createRadialGradient(lx, ly, r * 0.15, x, y, r * 1.25);
+  g.addColorStop(0, color); g.addColorStop(0.7, shade(color, -0.35)); g.addColorStop(1, shade(color, -0.75));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const f = v => Math.max(0, Math.min(255, Math.round(v * (1 + amt))));
+  return 'rgb(' + f(r) + ',' + f(g) + ',' + f(b) + ')';
+}
+
+function drawPlanet(p) {
+  const s = bodyScreen(p), r = Math.max(1.2, p.r * camera.zoom);
+  if (p.rings) {
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(-0.35);
+    ctx.strokeStyle = 'rgba(216,196,150,0.65)'; ctx.lineWidth = Math.max(1.5, r * 0.5);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 2.1, r * 0.75, 0, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(180,160,120,0.35)'; ctx.lineWidth = Math.max(1, r * 0.22);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 2.6, r * 0.95, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+  shadeFill(s.x, s.y, r, p.color);
+  if (selected === p || follow === p) {
+    ctx.strokeStyle = 'rgba(140,255,180,0.8)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(s.x, s.y, r + 5, 0, TAU); ctx.stroke();
+  }
+}
+
+function drawMoon(m) {
+  const s = bodyScreen(m), r = Math.max(0.9, m.r * camera.zoom);
+  ctx.fillStyle = m.color;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, TAU); ctx.fill();
+  const near = (selected === m || follow === m) || camera.zoom > 2.2;
+  if (near) {
+    const ps = bodyScreen(m.parent);
+    const orb = Math.hypot(m.wx - m.parent.wx, m.wy - m.parent.wy) * camera.zoom;
+    ctx.strokeStyle = 'rgba(160,200,255,0.25)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(ps.x, ps.y, orb, 0, TAU); ctx.stroke();
+  }
+}
+
+function drawComet(now) {
+  const s = bodyScreen(COMET);
+  const sunS = toScreen(0, 0);
+  const awayAng = Math.atan2(s.y - sunS.y, s.x - sunS.x);
+  const rAu = COMET.curAu || COMET.a;
+  const len = Math.min(95, Math.max(9, 145 / Math.pow(rAu, 0.9))) * camera.zoom;
+  const bright = Math.max(0.25, Math.min(1, 3.2 / rAu));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // broad ion tail
+  let g = ctx.createLinearGradient(s.x, s.y, s.x + Math.cos(awayAng) * len, s.y + Math.sin(awayAng) * len);
+  g.addColorStop(0, 'rgba(160,220,255,' + (0.55 * bright) + ')');
+  g.addColorStop(1, 'rgba(120,180,255,0)');
+  ctx.fillStyle = g;
+  const wHalf = Math.max(1.5, len * 0.09);
+  ctx.beginPath();
+  ctx.moveTo(s.x, s.y);
+  ctx.lineTo(s.x + Math.cos(awayAng + Math.PI / 2) * wHalf, s.y + Math.sin(awayAng + Math.PI / 2) * wHalf);
+  ctx.lineTo(s.x + Math.cos(awayAng) * len, s.y + Math.sin(awayAng) * len);
+  ctx.lineTo(s.x + Math.cos(awayAng - Math.PI / 2) * wHalf, s.y + Math.sin(awayAng - Math.PI / 2) * wHalf);
+  ctx.closePath(); ctx.fill();
+  // bright core
+  ctx.strokeStyle = 'rgba(220,240,255,' + (0.7 * bright) + ')';
+  ctx.lineWidth = Math.max(0.8, 1.6 * camera.zoom);
+  ctx.beginPath(); ctx.moveTo(s.x, s.y);
+  ctx.lineTo(s.x + Math.cos(awayAng) * len * 0.85, s.y + Math.sin(awayAng) * len * 0.85);
+  ctx.stroke();
+  ctx.restore();
+  // nucleus + coma glow
+  g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 7 * camera.zoom + 2);
+  g.addColorStop(0, 'rgba(230,245,255,0.95)'); g.addColorStop(0.4, 'rgba(170,215,255,0.4)'); g.addColorStop(1, 'rgba(150,200,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.x, s.y, 7 * camera.zoom + 2, 0, TAU); ctx.fill();
+}
+
+function drawSmallBody(b, color) {
+  const s = bodyScreen(b), r = Math.max(1, b.r * camera.zoom);
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, TAU); ctx.fill();
+  if (selected === b || follow === b) {
+    ctx.strokeStyle = 'rgba(140,255,180,0.8)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(s.x, s.y, r + 5, 0, TAU); ctx.stroke();
+  }
+}
+
+function drawVoyager(now) {
+  const s = bodyScreen(VOYAGER);
+  const blink = 0.5 + 0.5 * Math.sin(now * 0.004);
+  ctx.strokeStyle = 'rgba(255,210,120,' + (0.35 + 0.5 * blink) + ')';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(s.x - 4, s.y); ctx.lineTo(s.x + 4, s.y);
+  ctx.moveTo(s.x, s.y - 4); ctx.lineTo(s.x, s.y + 4);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd27a';
+  ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, TAU); ctx.fill();
+}
+
+function drawLabels() {
+  if (!showLabels) return;
+  ctx.font = '11px "Segoe UI", Arial'; ctx.textAlign = 'center';
+  const lab = (b, color, dy) => {
+    const s = bodyScreen(b);
+    ctx.fillStyle = color;
+    ctx.fillText(b.name, s.x, s.y - (b.r || 3) * camera.zoom - (dy || 6));
+  };
+  lab(SUN, 'rgba(255,225,150,0.85)');
+  for (const p of PLANETS) {
+    lab(p, 'rgba(200,220,255,0.75)');
+    const near = (selected === p || follow === p) || camera.zoom > 2.2;
+    if (near) for (const m of p.moons) lab(m, 'rgba(190,205,235,0.6)', 4);
+  }
+  if (scaleMix > 0.3) { lab(PLUTO, 'rgba(220,200,170,0.7)'); lab(VOYAGER, 'rgba(255,215,140,0.75)'); }
+  lab(COMET, 'rgba(170,225,255,0.75)');
+}
+
+// ---- Stats for nerds ----------------------------------------------------------
+const statsBtn = document.getElementById('statsBtn');
+const statsPanel = document.getElementById('statsPanel');
+const statsBody = document.getElementById('statsBody');
+const statsGraph = document.getElementById('statsGraph');
+const sctx = statsGraph.getContext('2d');
+document.getElementById('statsClose').addEventListener('click', () => statsPanel.style.display = 'none');
+statsBtn.addEventListener('click', () => statsPanel.style.display = statsPanel.style.display === 'none' ? 'block' : 'none');
+
+const fpsHist = [];
+let frames = 0, fpsTime = 0, fps = 0, frameMs = 0;
+let statTimer = 0;
+
+function drawFpsGraph() {
+  const w = statsGraph.width, h = statsGraph.height;
+  sctx.clearRect(0, 0, w, h);
+  sctx.fillStyle = 'rgba(20,40,30,0.5)'; sctx.fillRect(0, 0, w, h);
+  // 60fps guide line
+  const y60 = h - (60 / 120) * h;
+  sctx.strokeStyle = 'rgba(125,255,160,0.25)'; sctx.setLineDash([3, 3]);
+  sctx.beginPath(); sctx.moveTo(0, y60); sctx.lineTo(w, y60); sctx.stroke(); sctx.setLineDash([]);
+  sctx.strokeStyle = '#7dffa0'; sctx.lineWidth = 1.4;
+  sctx.beginPath();
+  const n = fpsHist.length;
+  for (let i = 0; i < n; i++) {
+    const x = i / 119 * w;
+    const y = h - Math.min(120, fpsHist[i]) / 120 * h;
+    i === 0 ? sctx.moveTo(x, y) : sctx.lineTo(x, y);
+  }
+  sctx.stroke();
+}
+
+function updateStats() {
+  const row = (k, v, big) => '<div class="st' + (big ? ' big' : '') + '"><span>' + k + '</span><span>' + v + '</span></div>';
+  let html = row('FPS', fps, true);
+  html += row('Frame time', frameMs.toFixed(2) + ' ms');
+  html += row('Canvas', W + ' \u00D7 ' + H);
+  html += row('Zoom', camera.zoom.toFixed(2) + '\u00D7');
+  html += row('Camera', Math.round(camera.x) + ', ' + Math.round(camera.y));
+  html += row('Sim date', new Date(J2000 + simDays * 86400000).toISOString().slice(0, 10));
+  html += row('Sim speed', fmtRate(rate) + (paused ? ' (PAUSED)' : ''));
+  html += row('Bodies', SELECTABLE.length + ' (' + PLANETS.length + 'p ' + PLANETS.reduce((a, p) => a + p.moons.length, 0) + 'm)');
+  html += row('Asteroids', belt.length + ' + ' + trojans.length + ' Trojans');
+  html += row('Kuiper objects', scaleMix > 0.02 ? kuiper.length : 'hidden (wide view off)');
+  html += row('Sun flares', flares.length + ' particles');
+  if (performance.memory) html += row('JS heap', (performance.memory.usedJSHeapSize / 1048576).toFixed(1) + ' MB');
+  html += row('Following', follow ? follow.name : '\u2014');
+  statsBody.innerHTML = html;
+  drawFpsGraph();
+}
+
+// ---- Main loop -----------------------------------------------------------------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  // fps accounting
+  frames++; fpsTime += dt; frameMs = frameMs * 0.9 + dt * 1000 * 0.1;
+  if (fpsTime >= 0.5) {
+    fps = Math.round(frames / fpsTime);
+    fpsHist.push(fps); if (fpsHist.length > 120) fpsHist.shift();
+    frames = 0; fpsTime = 0;
+  }
+
+  // simulation
+  if (!paused) simDays += dt * speedMul * DAYS_PER_SEC;
+  updatePositions();
+  updateFlares(dt);
+
+  // scale + zoom easing
+  const wideOn = document.getElementById('toggleWide').checked;
+  scaleMix += ((wideOn ? 1 : 0) - scaleMix) * Math.min(1, dt * 2.5);
+  if (zoomTarget !== null) {
+    camera.zoom += (zoomTarget - camera.zoom) * Math.min(1, dt * 3);
+    if (Math.abs(zoomTarget - camera.zoom) < 0.003) { camera.zoom = zoomTarget; zoomTarget = null; }
+  }
+
+  // camera follow lock
+  if (follow) {
+    const tx = -follow.wx * camera.zoom, ty = -follow.wy * camera.zoom;
+    const k = 1 - Math.exp(-6 * dt);
+    camera.x += (tx - camera.x) * k;
+    camera.y += (ty - camera.y) * k;
+  }
+
+  // render
+  drawBackground(now);
+  drawOrbits();
+  drawBelt();
+  drawKuiper();
+  drawSun(now);
+  drawFlares();
+  for (const p of PLANETS) drawPlanet(p);
+  for (const p of PLANETS) for (const m of p.moons) drawMoon(m);
+  drawSmallBody(PLUTO, PLUTO.color);
+  drawComet(now);
+  drawVoyager(now);
+  drawLabels();
+
+  // HUD date + stats refresh
+  const dIso = new Date(J2000 + simDays * 86400000).toISOString();
+  simDateEl.textContent = 'Sim: ' + dIso.slice(0, 10) + (rate < 86400 ? ' ' + dIso.slice(11, 16) : '');
+  statTimer += dt;
+  if (statTimer > 0.25 && statsPanel.style.display !== 'none') { statTimer = 0; updateStats(); }
+
+  requestAnimationFrame(loop);
+}
+updatePositions();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

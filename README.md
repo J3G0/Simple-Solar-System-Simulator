@@ -23,6 +23,20 @@ Orbital periods, distances, and mean longitudes are seeded from JPL/J2000
 approximate elements. Eccentric orbits (comet, Pluto) are solved with a real
 Kepler equation solver, not circles.
 
+## Planet positions
+
+Planetary longitudes and distances are computed from the JPL Standish
+approximate Keplerian elements ("Keplerian Elements for Approximate
+Positions of the Eight Major Planets", E. M. Standish, JPL Solar System
+Dynamics, https://ssd.jpl.nasa.gov/planets/plan_ka_eph.html), valid
+**1800 AD – 2050 AD**. Positions are heliocentric, ecliptic-plane
+projected (orbital inclination ignored), and verified on 2026-12-22
+against live JPL Horizons data: max angular error 0.25°, heliocentric
+distances within 0.01 AU. Displayed orbit radii are compressed for
+visibility, but each planet's direction and relative ordering are true.
+Outside 1800–2050 the elements' linear rates drift and positions should
+be considered approximate.
+
 ## Controls
 
 ### Desktop

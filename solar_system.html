@@ -120,7 +120,7 @@
     <label for="toggleWide">&#128301; Wide view (Kuiper belt)</label><input type="checkbox" id="toggleWide">
   </div>
   <div class="row">
-    <label for="toggleReal">&#128197; Real positions (today)</label><input type="checkbox" id="toggleReal">
+    <label for="toggleReal">&#128197; Real positions (today)</label><input type="checkbox" id="toggleReal" checked>
   </div>
   <div class="row">
     <button id="pauseBtn">&#9208; Pause</button>
@@ -164,7 +164,8 @@ const mouse = { x: 0, y: 0, down: false, dragging: false, sx: 0, sy: 0 };
 const touch = { sx: 0, sy: 0, lx: 0, ly: 0, d0: 1, z0: 1, ax: 0, ay: 0, moved: false, pinching: false, idA: -1, idB: -1 };
 let lastTouchTs = -1e9;                           // last touch activity (guards synthesized wheel)
 
-let simDays = 0;                                  // days since J2000
+let simDays = (Date.now() - J2000) / 86400000;   // days since J2000; start at TODAY's real positions
+                                                 // (unchecking "Real positions" jumps back to the J2000 epoch)
 let rate = 2629800;                               // seconds of sim time per second of real time
 let speedMul = rate / 3155760;                    // derived multiplier (36.525 days/s == 1)
 let paused = false;
@@ -357,15 +358,15 @@ function updatePositions() {
       const orb = p.r * 2.1 + 7 + p.moons.indexOf(m) * 4.5;
       const ma = m.ph0 + TAU * simDays / m.T;
       m.wx = p.wx + Math.cos(ma) * orb;
-      m.wy = p.wy + Math.sin(ma) * orb;
+      m.wy = p.wy - Math.sin(ma) * orb;            // same y-flip as the planet -> moons run CCW, north-up
     }
   }
   const c = keplerWorld(COMET, simDays), Rc = dispR(c.au);
-  COMET.wx = Math.cos(c.ang) * Rc; COMET.wy = Math.sin(c.ang) * Rc; COMET.curAu = c.au;
+  COMET.wx = Math.cos(c.ang) * Rc; COMET.wy = -Math.sin(c.ang) * Rc; COMET.curAu = c.au;
   const pl = keplerWorld(PLUTO, simDays), Rp = dispR(pl.au);
-  PLUTO.wx = Math.cos(pl.ang) * Rp; PLUTO.wy = Math.sin(pl.ang) * Rp;
+  PLUTO.wx = Math.cos(pl.ang) * Rp; PLUTO.wy = -Math.sin(pl.ang) * Rp;
   const Rv = dispR(voyagerAu(simDays));
-  VOYAGER.wx = Math.cos(VOYAGER.ang) * Rv; VOYAGER.wy = Math.sin(VOYAGER.ang) * Rv;
+  VOYAGER.wx = Math.cos(VOYAGER.ang) * Rv; VOYAGER.wy = -Math.sin(VOYAGER.ang) * Rv;
   VOYAGER.dist = voyagerAu(simDays).toFixed(1) + ' AU';
 }
 
@@ -419,7 +420,7 @@ document.getElementById('toggleWide').addEventListener('change', e => {
   if (e.target.checked) { zoomTarget = 0.55; } else { zoomTarget = null; }
 });
 document.getElementById('toggleReal').addEventListener('change', e => {
-  if (e.target.checked) simDays = (Date.now() - J2000) / 86400000;
+  simDays = e.target.checked ? (Date.now() - J2000) / 86400000 : 0;   // unchecked -> J2000 epoch
 });
 
 pauseBtn.addEventListener('click', () => {
@@ -662,7 +663,7 @@ function drawOrbits() {
     for (let i = 0; i <= 90; i++) {
       const k = keplerWorld(body, i / 90 * body.Tdays);
       const R = dispR(k.au) * camera.zoom;
-      const x = c.x + Math.cos(k.ang) * R, y = c.y + Math.sin(k.ang) * R;
+      const x = c.x + Math.cos(k.ang) * R, y = c.y - Math.sin(k.ang) * R;   // y-flip, matches planet paths
       i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     ctx.closePath(); ctx.stroke();
@@ -675,11 +676,12 @@ function drawBelt() {
   const c = toScreen(0, 0), z = camera.zoom;
   ctx.fillStyle = 'rgba(190,180,165,0.55)';
   for (const a of belt) {
-    const ang = a.ang + TAU * simDays / a.T, R = dispR(a.au) * z;
+    const ang = a.ang - TAU * simDays / a.T, R = dispR(a.au) * z;   // CCW, like the planets
     ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, a.s, a.s);
   }
   const jup = PLANETS[4];
-  const jAng = Math.atan2(-jup.wy, jup.wx);          // true Jupiter longitude keeps L4/L5 locked
+  const jAng = Math.atan2(jup.wy, jup.wx);           // Jupiter's canvas angle (wy carries the y-flip)
+                                                     // -> swarms stay locked at ±60° from Jupiter
   ctx.fillStyle = 'rgba(160,190,255,0.5)';
   for (const t of trojans) {
     const ang = jAng + t.dAng, R = dispR(t.auJ) * z;
@@ -692,7 +694,7 @@ function drawKuiper() {
   const c = toScreen(0, 0), z = camera.zoom;
   ctx.fillStyle = 'rgba(170,200,235,' + (0.5 * scaleMix) + ')';
   for (const k of kuiper) {
-    const ang = k.ang + TAU * simDays / k.T, R = dispR(k.au) * z;
+    const ang = k.ang - TAU * simDays / k.T, R = dispR(k.au) * z;   // CCW, like the planets
     ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, k.s, k.s);
   }
 }

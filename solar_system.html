@@ -230,8 +230,13 @@ for (const p of PLANETS) {
 }
 
 // Pluto: real eccentric orbit (Kepler), shown mainly in wide view
+// M0 is the MEAN ANOMALY at J2000 = mean longitude L0 (238.92 deg) minus the
+// longitude of perihelion (224.07 deg) = 14.85 deg. (Using L0 itself as M0
+// put Pluto ~169 deg off; verified 2026-12-23 against JPL Horizons DE440 over
+// 1800-2050: longitude within 1.4 deg, distance within ~2 AU worst-case,
+// ~0.1 AU for current dates.)
 const PLUTO = { name: 'Pluto', type: 'Dwarf planet', color: '#cbb8a0', r: 1.7,
-  a: 39.48, e: 0.2488, w: 224.07 * Math.PI / 180, L0: 238.92 * Math.PI / 180, Tdays: 90560,
+  a: 39.48, e: 0.2488, w: 224.07 * Math.PI / 180, M0: 14.85 * Math.PI / 180, Tdays: 90560,
   info: 'Dwarf planet with a heart-shaped nitrogen glacier. Its orbit crosses inside Neptune\u2019s for 20 years.',
   period: '248 years', dist: '29.7\u201349.3 AU', wx: 0, wy: 0 };
 
@@ -304,8 +309,8 @@ function keplerWorld(body, d) {
 // of the Eight Major Planets" (JPL Solar System Dynamics). Columns: a [AU], e,
 // i [deg], mean longitude L [deg], longitude of perihelion [deg], node [deg],
 // then the rates of those elements per century. Valid 1800 AD - 2050 AD.
-// Verified 2026-12-22 against live JPL Horizons: max angular error 0.07 deg,
-// heliocentric distances within 0.005 AU.
+// Verified 2026-12-22 against live JPL Horizons: max angular error 0.25 deg
+// (Saturn; all others <= 0.15 deg), heliocentric distances within 0.01 AU.
 const STANDISH = {
   Mercury:[0.38709927,0.20563593,7.00497902,252.25032350,77.45779628,48.33076593,
            0.00000037,0.00001906,-0.00594749,149472.67411175,0.16047689,-0.12534081],

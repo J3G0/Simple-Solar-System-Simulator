@@ -15,27 +15,15 @@ Double-click `solar_system.html` (or drag it into a browser tab). That's it.
 | Star | Sun (with animated flare particles) |
 | Planets | Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune |
 | Moons | Luna, Io, Europa, Ganymede, Callisto, Titan |
-| Dwarf planets | Pluto (true Kepler ellipse, e = 0.25) |
+| Dwarf planets | Pluto (true Kepler ellipse, e = 0.2488) |
 | Small bodies | Asteroid belt, Jupiter Trojans, Kuiper belt (wide view) |
 | Extras | A periodic comet (e = 0.72) with a sun-pointing tail, and Voyager 1 as a hidden easter egg at the edge of the system |
 
 Orbital periods, distances, and mean longitudes are seeded from JPL/J2000
-approximate elements. Eccentric orbits (comet, Pluto) are solved with a real
-Kepler equation solver, not circles.
-
-## Planet positions
-
-Planetary longitudes and distances are computed from the JPL Standish
-approximate Keplerian elements ("Keplerian Elements for Approximate
-Positions of the Eight Major Planets", E. M. Standish, JPL Solar System
-Dynamics, https://ssd.jpl.nasa.gov/planets/plan_ka_eph.html), valid
-**1800 AD – 2050 AD**. Positions are heliocentric, ecliptic-plane
-projected (orbital inclination ignored), and verified on 2026-12-22
-against live JPL Horizons data: max angular error 0.25°, heliocentric
-distances within 0.01 AU. Displayed orbit radii are compressed for
-visibility, but each planet's direction and relative ordering are true.
-Outside 1800–2050 the elements' linear rates drift and positions should
-be considered approximate.
+approximate elements: the eight planets from the Standish table, Pluto and the
+comet from their own Keplerian elements. Eccentric orbits are solved with a
+real Kepler equation solver, not circles. See "Planet positions: source and
+validity" below for sources and verified accuracy.
 
 ## Controls
 
@@ -70,7 +58,35 @@ be considered approximate.
 - **🔭 Wide view (Kuiper belt)** — logarithmic rescale so Neptune, the Kuiper
   belt, and Voyager 1 all fit on screen
 - **📅 Real positions (today)** — snap the planets to their actual positions
-  for the current date (JPL mean elements), then continue integrating from there
+  for the current date (JPL Standish approximate elements), then continue
+  integrating from there
+
+## Planet positions: source and validity
+
+Planetary longitudes and distances are computed from the **JPL Standish
+approximate Keplerian elements** — E. M. Standish, *"Keplerian Elements for
+Approximate Positions of the Eight Major Planets"*, JPL Solar System Dynamics
+(https://ssd.jpl.nasa.gov/planets/plan_ka_eph.html). The full element set
+(a, e, i, mean longitude L, longitude of perihelion ϖ, node Ω, plus per-century
+rates) is embedded in `solar_system.html` as the `STANDISH` table and solved
+at runtime with a Kepler-equation solver (`planetState()`).
+
+- **Validity range: 1800 AD – 2050 AD.** Outside that window the elements'
+  linear rates drift and positions should be considered approximate.
+- **Accuracy:** verified on 2026-12-22 against live JPL Horizons data
+  (heliocentric ecliptic positions): max angular error **0.25°** (Saturn;
+  all other planets ≤ 0.15°), heliocentric distances within **0.01 AU**.
+- Positions are heliocentric and projected onto the ecliptic plane
+  (orbital inclination ignored for the 2D view). Displayed orbit radii are
+  compressed for visibility, but each planet's direction and relative
+  ordering are true.
+- **Pluto** is not in the Standish table (it covers the eight major planets);
+  it uses its own Keplerian elements in the `PLUTO` object, solved by the same
+  Kepler solver. Verified 2026-12-23 against JPL Horizons (DE440) over
+  1800–2050: longitude within **1.4°** and distance within **~2 AU** worst-case
+  (~0.1 AU for current dates). The mean anomaly at J2000 is L − ϖ = 14.85° —
+  an earlier version mistakenly used the mean longitude itself, which put
+  Pluto ~169° off.
 
 ## Stats for nerds
 

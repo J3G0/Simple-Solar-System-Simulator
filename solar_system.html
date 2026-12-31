@@ -120,7 +120,7 @@
     <label for="toggleWide">&#128301; Wide view (Kuiper belt)</label><input type="checkbox" id="toggleWide">
   </div>
   <div class="row">
-    <label for="toggleReal">&#128197; Real positions (today)</label><input type="checkbox" id="toggleReal">
+    <label for="toggleReal">&#128197; Real positions (today)</label><input type="checkbox" id="toggleReal" checked>
   </div>
   <div class="row">
     <button id="pauseBtn">&#9208; Pause</button>
@@ -164,7 +164,8 @@ const mouse = { x: 0, y: 0, down: false, dragging: false, sx: 0, sy: 0 };
 const touch = { sx: 0, sy: 0, lx: 0, ly: 0, d0: 1, z0: 1, ax: 0, ay: 0, moved: false, pinching: false, idA: -1, idB: -1 };
 let lastTouchTs = -1e9;                           // last touch activity (guards synthesized wheel)
 
-let simDays = 0;                                  // days since J2000
+let simDays = (Date.now() - J2000) / 86400000;   // days since J2000; start at TODAY's real positions
+                                                 // (unchecking "Real positions" jumps back to the J2000 epoch)
 let rate = 2629800;                               // seconds of sim time per second of real time
 let speedMul = rate / 3155760;                    // derived multiplier (36.525 days/s == 1)
 let paused = false;
@@ -246,12 +247,23 @@ const COMET = { name: 'Comet', type: 'Periodic comet (e = 0.72)',
   info: 'A dirty snowball, 3\u201340 km across. Sunlight sublimates its ices, spawning a tail that always points away from the Sun.',
   period: '23.5 years', dist: '2.3\u201314.1 AU', wx: 0, wy: 0 };
 
-// Voyager 1: linear egress, launched 1977, ~3.5 AU/yr \u2014 a fun easter egg at the edge
-const VOYAGER = { name: 'Voyager 1', type: 'Spacecraft (1977)',
-  ang: -0.62, wx: 0, wy: 0,
+// Voyager 1: real ephemeris -- linear extrapolation from the JPL Horizons
+// heliocentric state vector at 2026-12-23 (J2000 ecliptic plane, AU and AU/day;
+// object 1977-084A, fetched 2026-12-23). The probe rides a near-straight
+// hyperbolic escape (~17 km/s), so linear motion stays within ~2 AU of Horizons
+// over 1990-2027 and is exact at today. Drawn projected onto the ecliptic like
+// every other body; the info card shows the true 3-D range (~35 deg above it).
+const VOY = { x: -32.262226, y: -137.477079, z: 99.466523,
+  vx: -0.0011949023, vy: -0.0078612648, vz: 0.0056779572 };
+const VOY_EPOCH = (Date.UTC(2026, 11, 23) - J2000) / 86400000;
+const VOYAGER = { name: 'Voyager 1', type: 'Spacecraft (1977)', wx: 0, wy: 0,
   info: 'Launched Sept 5, 1977. The most distant human-made object, in interstellar space since 2012. Still whispering back.',
   period: '\u2014', dist: '\u2014' };
-function voyagerAu(d) { return 80 + (d / 365.25) * 3.55; }
+function voyagerState(d) {
+  const dt = d - VOY_EPOCH;
+  const x = VOY.x + VOY.vx * dt, y = VOY.y + VOY.vy * dt, z = VOY.z + VOY.vz * dt;
+  return { x, y, rAU: Math.sqrt(x * x + y * y + z * z) };
+}
 
 // ---- Asteroid belt + Trojans + Kuiper belt ---------------------------------
 const belt = [];
@@ -345,6 +357,52 @@ function planetState(name, days) {
   const x = xv * cw - yv * sw, y = xv * sw + yv * cw;   // ecliptic plane (i < 7 deg, ignored)
   return { x, y, rAU: Math.hypot(x, y) };
 }
+// ---- Moon ephemeris (Meeus, Astronomical Algorithms, ch. 47, Table 47.A) --------
+// Geocentric ecliptic longitude of the Moon, mean equinox of date. 60-term series,
+// ~1 arcmin accuracy for 1800-2150 -- the picture is drawn in the ecliptic plane
+// anyway, so latitude/b-parallax are not needed. Validated: Meeus Example 47.a
+// (JDE 2448724.5) gives 133.1606 vs the book's 133.1627 (the 0.002 deg gap is
+// nutation + aberration, which this series intentionally skips); vs JPL Horizons
+// DE441 on 2026-12-30 it gives 185.256 vs 185.674 (J2000 coords) -- the 0.42 deg
+// gap is precession since J2000. Table rows are [D, M, M', F, sin-coeff, cos-coeff]
+// in units of 1e-6 degrees. Ported 1:1 from the validated Python prototype.
+const J2000_JD = 2451545.0;
+const MOON_A = [
+  [0,0,1,0,6288774,-20905355],[2,0,-1,0,1274027,-3699111],[2,0,0,0,658314,-2955968],[0,0,2,0,213618,-569925],
+  [0,1,0,0,-185116,48888],[0,0,0,2,-114332,-3149],[2,0,-2,0,58793,246158],[2,-1,-1,0,57066,-152138],
+  [2,0,1,0,53322,-170733],[2,-1,0,0,45758,-204586],[0,1,-1,0,-40923,-129620],[1,0,0,0,-34720,108743],
+  [0,1,1,0,-30383,104755],[2,0,0,-2,15327,10321],[0,0,1,2,-12528,0],[0,0,1,-2,10980,79661],
+  [4,0,-1,0,10675,-34782],[0,0,3,0,10034,-23210],[4,0,-2,0,8548,-21636],[2,1,-1,0,-7888,24208],
+  [2,1,0,0,-6766,30824],[1,0,-1,0,-5163,-8379],[1,1,0,0,4987,-16675],[2,-1,1,0,4036,-12831],
+  [2,0,2,0,3994,-10445],[4,0,0,0,3861,-11650],[2,0,-3,0,3665,14403],[0,1,-2,0,-2689,-7003],
+  [2,0,-1,2,-2602,0],[2,-1,-2,0,2390,10056],[1,0,1,0,-2348,6322],[2,-2,0,0,2236,-9884],
+  [0,1,2,0,-2120,5751],[0,2,0,0,-2069,0],[2,-2,-1,0,2048,-4950],[2,0,1,-2,-1773,4130],
+  [2,0,0,2,-1595,0],[4,-1,-1,0,1215,-3958],[0,0,2,2,-1110,0],[3,0,-1,0,-892,3258],
+  [2,1,1,0,-810,2616],[4,-1,-2,0,759,-1897],[0,2,-1,0,-713,-2117],[2,2,-1,0,-700,2354],
+  [2,1,-2,0,691,0],[2,-1,0,-2,596,0],[4,0,1,0,549,-1423],[0,0,4,0,537,-1117],
+  [4,-1,0,0,520,-1571],[1,0,-2,0,-487,-1739],[2,1,0,-2,-399,0],[0,0,2,-2,-381,-4421],
+  [1,1,1,0,351,0],[3,0,-2,0,-340,0],[4,0,-3,0,330,0],[2,-1,2,0,327,0],
+  [0,2,1,0,-323,1165],[1,1,-1,0,299,0],[2,0,3,0,294,0],[2,0,-1,-2,0,8752],
+];
+function moonLonDeg(jd) {
+  const T = (jd - J2000_JD) / 36525.0;
+  const LpD = 218.3164477 + 481267.88123421 * T - 0.0015786 * T * T + T * T * T / 538841 - T * T * T * T / 65194000;
+  const Dl  = 297.8501921 + 445267.1114034 * T - 0.0018819 * T * T + T * T * T / 545868 - T * T * T * T / 113065000;
+  const M   = 357.5291092 +  35999.0502909 * T - 0.0001536 * T * T + T * T * T / 24490000;
+  const Mp  = 134.9633964 + 477198.8675055 * T + 0.0087414 * T * T + T * T * T / 69699 - T * T * T * T / 14712000;
+  const F   =  93.2720950 + 483202.0175233 * T - 0.0036539 * T * T - T * T * T / 3526000 + T * T * T * T / 863310000;
+  const DlR = Dl * D2R, MR = M * D2R, MpR = Mp * D2R, FR = F * D2R;
+  const E = 1 - 0.002516 * T - 0.0000074 * T * T, E2 = E * E;   // eccentricity factors
+  let sl = 0, sc = 0;
+  for (const [d, m, mp, f, ss, cc] of MOON_A) {
+    const w = (m === 1 || m === -1) ? E : ((m === 2 || m === -2) ? E2 : 1);
+    const arg = d * DlR + m * MR + mp * MpR + f * FR;
+    sl += w * ss * Math.sin(arg);
+    sc += w * cc * Math.cos(arg);
+  }
+  const lon = (LpD + sl / 1e6) % 360;
+  return lon < 0 ? lon + 360 : lon;
+}
 // ---- Positions ---------------------------------------------------------------
 function updatePositions() {
   for (const p of PLANETS) {
@@ -355,18 +413,24 @@ function updatePositions() {
     p.wx = Math.cos(ang) * R; p.wy = Math.sin(ang) * R;
     for (const m of p.moons) {
       const orb = p.r * 2.1 + 7 + p.moons.indexOf(m) * 4.5;
-      const ma = m.ph0 + TAU * simDays / m.T;
+      // Earth's Moon: true geocentric ecliptic longitude (Meeus ch. 47, mean equinox
+      // of date, ~1 arcmin); every other moon keeps its schematic circular orbit.
+      const ma = (p.name === 'Earth' && m.name === 'Moon')
+        ? moonLonDeg(J2000_JD + simDays) * D2R
+        : m.ph0 + TAU * simDays / m.T;
       m.wx = p.wx + Math.cos(ma) * orb;
-      m.wy = p.wy + Math.sin(ma) * orb;
+      m.wy = p.wy - Math.sin(ma) * orb;            // same y-flip as the planet -> moons run CCW, north-up
     }
   }
   const c = keplerWorld(COMET, simDays), Rc = dispR(c.au);
-  COMET.wx = Math.cos(c.ang) * Rc; COMET.wy = Math.sin(c.ang) * Rc; COMET.curAu = c.au;
+  COMET.wx = Math.cos(c.ang) * Rc; COMET.wy = -Math.sin(c.ang) * Rc; COMET.curAu = c.au;
   const pl = keplerWorld(PLUTO, simDays), Rp = dispR(pl.au);
-  PLUTO.wx = Math.cos(pl.ang) * Rp; PLUTO.wy = Math.sin(pl.ang) * Rp;
-  const Rv = dispR(voyagerAu(simDays));
-  VOYAGER.wx = Math.cos(VOYAGER.ang) * Rv; VOYAGER.wy = Math.sin(VOYAGER.ang) * Rv;
-  VOYAGER.dist = voyagerAu(simDays).toFixed(1) + ' AU';
+  PLUTO.wx = Math.cos(pl.ang) * Rp; PLUTO.wy = -Math.sin(pl.ang) * Rp;
+  const vs = voyagerState(simDays);
+  const Rv = dispR(Math.hypot(vs.x, vs.y));   // ecliptic-projected, like the planets
+  const av = Math.atan2(-vs.y, vs.x);         // screen y grows downward
+  VOYAGER.wx = Math.cos(av) * Rv; VOYAGER.wy = Math.sin(av) * Rv;
+  VOYAGER.dist = vs.rAU.toFixed(1) + ' AU';   // true 3-D range for the info card
 }
 
 const SELECTABLE = [SUN, ...PLANETS, ...PLANETS.flatMap(p => p.moons), COMET, PLUTO, VOYAGER];
@@ -419,7 +483,7 @@ document.getElementById('toggleWide').addEventListener('change', e => {
   if (e.target.checked) { zoomTarget = 0.55; } else { zoomTarget = null; }
 });
 document.getElementById('toggleReal').addEventListener('change', e => {
-  if (e.target.checked) simDays = (Date.now() - J2000) / 86400000;
+  simDays = e.target.checked ? (Date.now() - J2000) / 86400000 : 0;   // unchecked -> J2000 epoch
 });
 
 pauseBtn.addEventListener('click', () => {
@@ -662,7 +726,7 @@ function drawOrbits() {
     for (let i = 0; i <= 90; i++) {
       const k = keplerWorld(body, i / 90 * body.Tdays);
       const R = dispR(k.au) * camera.zoom;
-      const x = c.x + Math.cos(k.ang) * R, y = c.y + Math.sin(k.ang) * R;
+      const x = c.x + Math.cos(k.ang) * R, y = c.y - Math.sin(k.ang) * R;   // y-flip, matches planet paths
       i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     ctx.closePath(); ctx.stroke();
@@ -675,11 +739,12 @@ function drawBelt() {
   const c = toScreen(0, 0), z = camera.zoom;
   ctx.fillStyle = 'rgba(190,180,165,0.55)';
   for (const a of belt) {
-    const ang = a.ang + TAU * simDays / a.T, R = dispR(a.au) * z;
+    const ang = a.ang - TAU * simDays / a.T, R = dispR(a.au) * z;   // CCW, like the planets
     ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, a.s, a.s);
   }
   const jup = PLANETS[4];
-  const jAng = Math.atan2(-jup.wy, jup.wx);          // true Jupiter longitude keeps L4/L5 locked
+  const jAng = Math.atan2(jup.wy, jup.wx);           // Jupiter's canvas angle (wy carries the y-flip)
+                                                     // -> swarms stay locked at ±60° from Jupiter
   ctx.fillStyle = 'rgba(160,190,255,0.5)';
   for (const t of trojans) {
     const ang = jAng + t.dAng, R = dispR(t.auJ) * z;
@@ -692,7 +757,7 @@ function drawKuiper() {
   const c = toScreen(0, 0), z = camera.zoom;
   ctx.fillStyle = 'rgba(170,200,235,' + (0.5 * scaleMix) + ')';
   for (const k of kuiper) {
-    const ang = k.ang + TAU * simDays / k.T, R = dispR(k.au) * z;
+    const ang = k.ang - TAU * simDays / k.T, R = dispR(k.au) * z;   // CCW, like the planets
     ctx.fillRect(c.x + Math.cos(ang) * R, c.y + Math.sin(ang) * R, k.s, k.s);
   }
 }
